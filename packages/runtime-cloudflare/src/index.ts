@@ -18,7 +18,7 @@ import type {
   WorkspaceIdentity,
 } from "@earendil-works/inkling-core";
 import {
-  agentResourceUnavailableResponse,
+  anonymousResourceUnavailableResponse,
   ApplicationError,
   staticAssetCacheControl,
   createBackendApp,
@@ -1093,7 +1093,7 @@ async function route(request: Request, environment: CloudflareEnvironment): Prom
     const resolution = await workspaceStub(environment).resolvePublicRfc(rfcNumber);
     if (!resolution.ok) {
       return resolution.error.status === 404 && /^\/rfc\/\d+/u.test(url.pathname)
-        ? agentResourceUnavailableResponse(request.url)
+        ? anonymousResourceUnavailableResponse(request)
         : protocolErrorResponse(resolution.error);
     }
     return dispatchDocument(request, environment, resolution.value.documentId, resolution.value);

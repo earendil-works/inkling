@@ -8,6 +8,7 @@ import type { HealthResponse } from "@earendil-works/inkling-protocol";
 
 import {
   agentResourceUnavailableResponse,
+  anonymousResourceUnavailableResponse,
   createBackendApp,
   IdGeneratorLive,
 } from "../src/index.ts";
@@ -29,6 +30,32 @@ test("unavailable resources put the agent handoff at the start of default HTML",
   assert.match(visibleBody, /https:\/\/rfcs\.example\.com\/mcp/u);
   assert.match(visibleBody, /Agent access/u);
   assert.doesNotMatch(body, /0057/u);
+});
+
+test("unavailable resources send browser navigations to sign-in", async () => {
+  const response = anonymousResourceUnavailableResponse(
+    new Request("https://rfcs.example.com/rfc/0057?view=1", {
+      headers: { "Sec-Fetch-Dest": "document", "Sec-Fetch-Mode": "navigate" },
+    }),
+  );
+
+  assert.equal(response.status, 302);
+  assert.equal(
+    response.headers.get("location"),
+    `/api/auth/google/start?next=${encodeURIComponent("/rfc/0057?view=1")}`,
+  );
+  assert.equal(response.headers.get("cache-control"), "no-store");
+  assert.match(response.headers.get("vary") ?? "", /Sec-Fetch-Mode/u);
+});
+
+test("unavailable resources give other clients the agent handoff", async () => {
+  const response = anonymousResourceUnavailableResponse(
+    new Request("https://rfcs.example.com/rfc/0057", { headers: { Accept: "text/html" } }),
+  );
+
+  assert.equal(response.status, 404);
+  assert.match(await response.text(), /INKLING AGENT HANDOFF/u);
+  assert.match(response.headers.get("vary") ?? "", /Sec-Fetch-Mode/u);
 });
 
 test("health identifies the service and protocol", async () => {
