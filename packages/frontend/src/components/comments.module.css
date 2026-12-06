@@ -279,6 +279,25 @@
   white-space: nowrap;
 }
 
+/* Zero-width and line-tall, so the composer floats below the selection end. */
+.editorComposerAnchor {
+  position: relative;
+  display: inline-block;
+  inline-size: 0;
+  block-size: 1lh;
+  vertical-align: top;
+}
+
+.editorComposerAnchor > .composerBubble {
+  position: absolute;
+  z-index: var(--semantic-number-layer-floating);
+  inset-block-start: 100%;
+  inset-inline-start: 0;
+  translate: -50% 0;
+  line-height: 1;
+  white-space: nowrap;
+}
+
 :global(.cm-content) .commentBubble {
   z-index: var(--semantic-number-layer-raised);
   min-inline-size: 2.35rem;
@@ -293,6 +312,12 @@
 
 :global(.cm-content) .commentBubble:hover,
 :global(.cm-content) .activeBubble {
+  opacity: 1;
+}
+
+/* The floating composer covers the line below, so it must stay opaque. */
+:global(.cm-content) .editorComposerAnchor > .composerBubble {
+  box-shadow: var(--semantic-shadow-popup);
   opacity: 1;
 }
 

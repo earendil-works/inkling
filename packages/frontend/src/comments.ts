@@ -68,7 +68,9 @@ class CommentComposerBubbleWidget extends WidgetType {
 
   toDOM(): HTMLElement {
     const anchor = document.createElement("span");
-    anchor.className = styles["editorBubbleAnchor"] ?? "";
+    // Zero-width anchor: the bubble floats above the selection end like a
+    // popover instead of pushing the surrounding text aside.
+    anchor.className = styles["editorComposerAnchor"] ?? "";
     anchor.append(makeCommentComposerBubble(this.start, this.end, "source"));
     return anchor;
   }

@@ -1100,9 +1100,13 @@ test(
       assert.equal(await sourceCommentComposer.count(), 0);
       await first.locator(".cm-content").dispatchEvent("pointerup");
       await sourceCommentComposer.waitFor();
-      assert.equal(
-        await sourceCommentComposer.evaluate((bubble) => getComputedStyle(bubble).opacity),
-        "0.48",
+      // The composer floats over the text instead of pushing it aside.
+      assert.deepEqual(
+        await sourceCommentComposer.evaluate((bubble) => ({
+          anchorWidth: bubble.parentElement?.getBoundingClientRect().width,
+          position: getComputedStyle(bubble).position,
+        })),
+        { anchorWidth: 0, position: "absolute" },
       );
       await sourceCommentComposer.click();
       await first.waitForFunction(

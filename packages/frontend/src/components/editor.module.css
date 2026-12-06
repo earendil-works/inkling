@@ -176,6 +176,21 @@
   background: var(--editor-active-line-background);
 }
 
+/*
+ * CodeMirror draws selections in a layer behind the text, so an opaque
+ * active-line background would hide them. Drop the active-line highlight
+ * while a range is selected.
+ */
+.editorHost :global(.cm-editor:has(.cm-selectionBackground) .cm-activeLine) {
+  background: var(--semantic-color-background-fill-ghost);
+}
+
+.editorHost :global(.cm-editor > .cm-scroller > .cm-selectionLayer .cm-selectionBackground),
+.editorHost
+  :global(.cm-editor.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground) {
+  background: var(--semantic-color-background-fill-secondary-information);
+}
+
 .editorHost :global(.cm-cursor),
 .editorHost :global(.cm-dropCursor) {
   border-inline-start-color: var(--semantic-color-text-primary);
