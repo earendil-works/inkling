@@ -135,9 +135,37 @@ export function EditorScreen({
     sessionRef.current?.client?.flush ??
     Effect.fail(
       new CollaborationClientError({
-        message: "Inkling cannot publish until the editor is connected.",
+        message: "Inkling cannot save until the editor is connected.",
       }),
     );
+  // Edits save continuously; ⌘S / Ctrl+S confirms that everything typed so far is durable
+  // instead of opening the browser's save dialog.
+  const flushRef = useRef(saveChanges);
+  flushRef.current = saveChanges;
+  useEffect(() => {
+    let saving: Fiber.RuntimeFiber<void> | undefined;
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key.toLowerCase() !== "s" || !(event.metaKey || event.ctrlKey) || event.altKey) {
+        return;
+      }
+      event.preventDefault();
+      if (saving !== undefined) return;
+      saving = browserRuntime.runFork(
+        flushRef.current().pipe(
+          Effect.match({
+            onFailure: (error) => showToast(error.message, "error"),
+            onSuccess: () => showToast("All changes saved.", "success"),
+          }),
+          Effect.ensuring(Effect.sync(() => (saving = undefined))),
+        ),
+      );
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      if (saving !== undefined) browserRuntime.runFork(Fiber.interrupt(saving));
+    };
+  }, [showToast]);
   const previewMetadata = metadataWithFrontmatter(
     metadata,
     rendered.frontmatter,

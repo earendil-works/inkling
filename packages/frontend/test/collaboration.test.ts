@@ -21,6 +21,7 @@ class FakeWebSocket {
   static readonly CLOSED = 3;
 
   readonly sent: string[] = [];
+  closeCode: number | undefined;
   readyState = FakeWebSocket.CONNECTING;
   readonly #listeners = new Map<string, Set<FakeSocketListener>>();
 
@@ -30,7 +31,8 @@ class FakeWebSocket {
     this.#listeners.set(type, listeners);
   }
 
-  close(): void {
+  close(code?: number): void {
+    this.closeCode = code;
     this.readyState = FakeWebSocket.CLOSED;
     this.#emit("close", {});
   }
@@ -57,6 +59,9 @@ interface CollaborationHarness {
   readonly sockets: readonly FakeWebSocket[];
   /** Scheduled `window.setTimeout` callbacks when timers are manual. */
   readonly timers: Map<number, () => void>;
+  /** Dispatches `beforeunload` and reports whether a listener asked to keep the page. */
+  readonly unload: () => boolean;
+  readonly windowListenerCount: () => number;
 }
 
 async function withCollaborationGlobals(
@@ -69,6 +74,24 @@ async function withCollaborationGlobals(
   const sockets: FakeWebSocket[] = [];
   const timers = new Map<number, () => void>();
   let nextTimer = 1;
+  const unloadListeners = new Set<(event: { preventDefault: () => void }) => void>();
+  const windowListeners = {
+    addEventListener: (type: string, listener: (event: { preventDefault: () => void }) => void) => {
+      if (type === "beforeunload") unloadListeners.add(listener);
+    },
+    removeEventListener: (
+      type: string,
+      listener: (event: { preventDefault: () => void }) => void,
+    ) => {
+      if (type === "beforeunload") unloadListeners.delete(listener);
+    },
+  };
+  const unload = (): boolean => {
+    let prevented = false;
+    const event = { preventDefault: () => (prevented = true), returnValue: undefined };
+    for (const listener of unloadListeners) listener(event);
+    return prevented;
+  };
   class TestWebSocket extends FakeWebSocket {
     constructor() {
       super();
@@ -84,6 +107,7 @@ async function withCollaborationGlobals(
     configurable: true,
     value: options.manualTimers
       ? {
+          ...windowListeners,
           clearTimeout: (id: number) => timers.delete(id),
           setTimeout: (callback: () => void) => {
             const id = nextTimer++;
@@ -92,6 +116,7 @@ async function withCollaborationGlobals(
           },
         }
       : {
+          ...windowListeners,
           clearTimeout: globalThis.clearTimeout.bind(globalThis),
           setTimeout: globalThis.setTimeout.bind(globalThis),
         },
@@ -102,7 +127,7 @@ async function withCollaborationGlobals(
   });
 
   try {
-    await run({ sockets, timers });
+    await run({ sockets, timers, unload, windowListenerCount: () => unloadListeners.size });
   } finally {
     restoreGlobal("WebSocket", originalWebSocket);
     restoreGlobal("window", originalWindow);
@@ -279,6 +304,65 @@ test("an edit is reported unsaved only after its acknowledgement stalls", async 
       serverDocument.destroy();
     }
   });
+});
+
+test("closing the editor keeps pending edits on the wire until they are accepted", async () => {
+  await withCollaborationGlobals(
+    { manualTimers: true },
+    async ({ sockets, timers, unload, windowListenerCount }) => {
+      const localDocument = new Y.Doc();
+      const serverDocument = new Y.Doc();
+      const states: ConnectionState[] = [];
+
+      try {
+        const client = await Effect.runPromise(
+          makeCollaborationClient(
+            "document_test",
+            localDocument,
+            undefined,
+            undefined,
+            testCallbacks(states),
+          ),
+        );
+        const socket = sockets[0];
+        assert.ok(socket);
+        socket.open();
+        socket.receive(welcomeMessage(serverDocument));
+        await waitFor(() => states.at(-1) === "ready");
+        assert.equal(unload(), false, "nothing is pending, so leaving is fine");
+
+        localDocument.getText("body").insert(0, "typed just before leaving");
+        const firstId = await waitForValue(() => lastClientUpdateId(socket));
+        assert.equal(unload(), true, "leaving now would drop the edit");
+
+        await Effect.runPromise(client.close);
+        assert.equal(socket.readyState, FakeWebSocket.OPEN, "the edit is still in flight");
+
+        // A dropped connection reconnects and resends the edit.
+        socket.close(1006);
+        // Fire only the reconnect; the drain deadline stays pending.
+        const [reconnectId, reconnect] = [...timers.entries()].at(-1) ?? [];
+        assert.ok(reconnectId !== undefined && reconnect !== undefined);
+        timers.delete(reconnectId);
+        reconnect();
+        const retry = sockets[1];
+        assert.ok(retry);
+        retry.open();
+        retry.receive(welcomeMessage(serverDocument));
+        await waitFor(() => lastClientUpdateId(retry) === firstId);
+
+        retry.receive(acceptedMessage(firstId, 1));
+        await waitFor(() => retry.readyState === FakeWebSocket.CLOSED);
+        assert.equal(retry.closeCode, 1000);
+        assert.equal(windowListenerCount(), 0);
+        assert.equal(timers.size, 0);
+        assert.equal(states.includes("disconnected"), false, "a closed editor hears nothing");
+      } finally {
+        localDocument.destroy();
+        serverDocument.destroy();
+      }
+    },
+  );
 });
 
 function lastClientUpdateId(socket: FakeWebSocket): string | undefined {

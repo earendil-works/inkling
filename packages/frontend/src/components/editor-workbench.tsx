@@ -122,7 +122,14 @@ export function EditorWorkbench({
               ? "Markdown"
               : `${previewLabel ?? "Historical version"} · Markdown`}
           </span>
-          <span data-save-state={historyBody === undefined ? connectionState : "history"}>
+          <span
+            data-save-state={historyBody === undefined ? connectionState : "history"}
+            title={
+              historyBody === undefined
+                ? "Edits save automatically. Press ⌘S or Ctrl+S to confirm everything is saved."
+                : undefined
+            }
+          >
             {historyBody === undefined ? connectionLabel(connectionState) : "Read-only history"}
           </span>
         </div>
@@ -612,8 +619,8 @@ export function connectionLabel(state: ConnectionState): string {
     connecting: "Connecting",
     disconnected: "Offline — edits unsaved",
     ready: "Saved",
-    // Acknowledgement normally takes milliseconds; only a stalled save is worth showing.
-    saving: "Saved",
+    // Never claim edits are saved before the document authority has accepted them.
+    saving: "Saving…",
     unsaved: "Not saved",
   };
   return labels[state];

@@ -34,6 +34,9 @@ export type ConnectionState = "connecting" | "disconnected" | "ready" | "saving"
 /** How long a local edit may await acknowledgement before it is reported as unsaved. */
 export const unsavedAfterMilliseconds = 3_000;
 
+/** How long a closed client keeps retrying edits the authority has not yet accepted. */
+export const closeDrainMilliseconds = 30_000;
+
 export interface CollaborationCallbacks {
   readonly onComments: (comments: CommentStateDto) => void;
   readonly onMetadata: (metadata: DocumentMetadataDto) => void;
@@ -46,6 +49,11 @@ export interface CollaborationCallbacks {
 }
 
 export interface CollaborationClient {
+  /**
+   * Detaches the client from its document. The connection stays open until every local
+   * update has been accepted (or {@link closeDrainMilliseconds} pass), so closing the
+   * editor right after typing does not drop edits.
+   */
   readonly close: Effect.Effect<void>;
   /** Waits until every local update has been durably accepted by the document authority. */
   readonly flush: Effect.Effect<void, CollaborationClientError>;
@@ -62,12 +70,16 @@ export function makeCollaborationClient(
   document: Y.Doc,
   capabilityToken: string | undefined,
   guestName: string | undefined,
-  callbacks: CollaborationCallbacks,
+  liveCallbacks: CollaborationCallbacks,
 ): Effect.Effect<CollaborationClient, CollaborationClientError> {
   return Effect.sync(() => {
     let socket: WebSocket | undefined;
     let reconnectTimer: number | undefined;
+    let drainTimer: number | undefined;
     let stopped = false;
+    // Set once the editor closed the client; it may still be draining edits.
+    let detached = false;
+    const callbacks = muteWhenDetached(liveCallbacks, () => detached);
     let welcomed = false;
     let reportedState: ConnectionState | undefined;
     let unsavedTimer: number | undefined;
@@ -151,7 +163,7 @@ export function makeCollaborationClient(
         () =>
           waiter.fail(
             new CollaborationClientError({
-              message: "Inkling could not save the document before publishing.",
+              message: "Inkling could not save the document.",
             }),
           ),
         30_000,
@@ -193,7 +205,7 @@ export function makeCollaborationClient(
               ),
             );
             yield* Effect.sync(() => {
-              Y.applyUpdate(document, update, remoteOrigin);
+              if (!detached) Y.applyUpdate(document, update, remoteOrigin);
               callbacks.onComments(message.comments);
               callbacks.onMetadata(message.metadata);
               callbacks.onPermissions(message.actions);
@@ -207,6 +219,7 @@ export function makeCollaborationClient(
               }
               reportPendingState();
               settleFlushWaiters();
+              finishDrain();
             });
             break;
           }
@@ -221,13 +234,16 @@ export function makeCollaborationClient(
                     }),
                 ),
               );
-              yield* Effect.sync(() => Y.applyUpdate(document, update, remoteOrigin));
+              yield* Effect.sync(() => {
+                if (!detached) Y.applyUpdate(document, update, remoteOrigin);
+              });
             }
             yield* Effect.sync(() => {
               unacknowledged.delete(message.clientUpdateId);
               callbacks.onRevision(message.documentRevision);
               reportPendingState();
               settleFlushWaiters();
+              finishDrain();
             });
             break;
           }
@@ -325,22 +341,69 @@ export function makeCollaborationClient(
       else if (welcomed) reportPendingState();
       sendMessage({ clientUpdateId, type: "body-update", update: encodeBase64(update) });
     };
+    // Leaving the page drops edits the authority has not accepted yet, so ask first.
+    const warnBeforeUnload = (event: BeforeUnloadEvent): void => {
+      if (unacknowledged.size === 0) return;
+      event.preventDefault();
+      // Older browsers only prompt when returnValue is set.
+      event.returnValue = "";
+    };
+
+    const shutDown = (): void => {
+      if (stopped) return;
+      stopped = true;
+      failFlushWaiters("The editor connection closed before the document was saved.");
+      if (reconnectTimer !== undefined) window.clearTimeout(reconnectTimer);
+      if (drainTimer !== undefined) window.clearTimeout(drainTimer);
+      clearUnsavedTimer();
+      window.removeEventListener("beforeunload", warnBeforeUnload);
+      socket?.close(1000, "editor_closed");
+    };
+
+    /** Completes a pending close once the authority has accepted every local edit. */
+    const finishDrain = (): void => {
+      if (detached && welcomed && unacknowledged.size === 0) shutDown();
+    };
+
     document.on("update", updateHandler);
+    window.addEventListener("beforeunload", warnBeforeUnload);
     connect();
 
     return {
       close: Effect.sync(() => {
-        stopped = true;
-        failFlushWaiters("The editor connection closed before the document was saved.");
-        if (reconnectTimer !== undefined) {
-          window.clearTimeout(reconnectTimer);
-        }
-        clearUnsavedTimer();
+        if (detached) return;
+        detached = true;
         document.off("update", updateHandler);
-        socket?.close(1000, "editor_closed");
+        if (unacknowledged.size === 0) {
+          shutDown();
+          return;
+        }
+        drainTimer = window.setTimeout(shutDown, closeDrainMilliseconds);
       }),
       flush,
       sendPresence: (presence) => Effect.sync(() => sendMessage({ presence, type: "presence" })),
     };
   });
+}
+
+/** Silences callbacks once the editor that supplied them has closed the client. */
+function muteWhenDetached(
+  callbacks: CollaborationCallbacks,
+  detached: () => boolean,
+): CollaborationCallbacks {
+  const guard =
+    <A extends readonly unknown[]>(callback: (...args: A) => void) =>
+    (...args: A): void => {
+      if (!detached()) callback(...args);
+    };
+  return {
+    onComments: guard(callbacks.onComments),
+    onError: guard(callbacks.onError),
+    onMetadata: guard(callbacks.onMetadata),
+    onPermissions: guard(callbacks.onPermissions),
+    onPresence: guard(callbacks.onPresence),
+    onPresenceLeft: guard(callbacks.onPresenceLeft),
+    onRevision: guard(callbacks.onRevision),
+    onState: guard(callbacks.onState),
+  };
 }

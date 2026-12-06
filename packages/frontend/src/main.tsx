@@ -18,7 +18,11 @@ if (rootElement === null) throw new Error("Missing React root element.");
 
 const root = mount(rootElement, readInitialRoute());
 
-window.addEventListener("beforeunload", () => {
+// Tear down on pagehide, not beforeunload: the editor may still ask to keep the
+// page open while edits save, and a cancelled unload must leave the app intact.
+window.addEventListener("pagehide", (event) => {
+  // A page entering the back/forward cache may be shown again as it is.
+  if (event.persisted) return;
   root.unmount();
   Effect.runFork(browserRuntime.disposeEffect);
 });
