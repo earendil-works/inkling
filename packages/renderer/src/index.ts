@@ -61,6 +61,14 @@ export interface RenderedMarkdown {
   readonly title: string | undefined;
 }
 
+export interface DocumentImage {
+  readonly alt: string;
+  /** One-based inclusive line range of the containing block in the full document. */
+  readonly endLine?: number | undefined;
+  readonly src: string;
+  readonly startLine?: number | undefined;
+}
+
 export interface DocumentOutline {
   readonly headings: readonly RenderHeading[];
   readonly title: string | undefined;
@@ -320,6 +328,54 @@ export function collectReferences(
   );
 }
 
+/** The Markdown images in a document, in the order rendering reports them. */
+export function collectImages(
+  markdown: string,
+): Effect.Effect<readonly DocumentImage[], RenderError> {
+  return parseDocumentSource(markdown).pipe(
+    Effect.flatMap((source) =>
+      Effect.try({
+        catch: (cause) => new RenderError({ cause, message: "Markdown rendering failed." }),
+        try: () => {
+          const frontmatterLines =
+            source.bodyOffset === 0
+              ? 0
+              : markdown.slice(0, source.bodyOffset).split("\n").length - 1;
+          const images: DocumentImage[] = [];
+          for (const token of createParser().parse(source.body, {})) {
+            if (token.type !== "inline" || token.children === null) continue;
+            const blockStart = token.map === null ? undefined : frontmatterLines + token.map[0] + 1;
+            const blockEnd = token.map === null ? undefined : frontmatterLines + token.map[1];
+            let lineOffset = 0;
+            for (const child of token.children) {
+              if (child.type === "softbreak" || child.type === "hardbreak") {
+                lineOffset += 1;
+                continue;
+              }
+              if (child.type !== "image") continue;
+              const rawSrc = child.attrGet("src");
+              const src = typeof rawSrc === "string" ? rawSrc.trim() : "";
+              if (src === "") continue;
+              const line =
+                blockStart === undefined
+                  ? undefined
+                  : blockEnd === undefined
+                    ? blockStart + lineOffset
+                    : Math.min(blockStart + lineOffset, blockEnd);
+              images.push({
+                alt: tokenPlainText(child),
+                ...(line === undefined ? {} : { endLine: line, startLine: line }),
+                src,
+              });
+            }
+          }
+          return images;
+        },
+      }),
+    ),
+  );
+}
+
 /** An entry of a wiki index: a linked page, or a section that folds; both may hold more. */
 export type WikiOutlineItem =
   | {
@@ -494,6 +550,18 @@ function annotateHeadings(tokens: readonly Token[], numbered: boolean): RenderHe
     headings.push(number === undefined ? { depth, id, text } : { depth, id, number, text });
   }
   return headings;
+}
+
+function tokenPlainText(token: Token): string {
+  const children = token.children;
+  if (children === null || children.length === 0) return token.content.trim();
+  return children
+    .map((child) =>
+      child.type === "softbreak" || child.type === "hardbreak" ? " " : child.content,
+    )
+    .join("")
+    .replace(/\s+/gu, " ")
+    .trim();
 }
 
 function inlineTokenText(token: Token | undefined): string | undefined {

@@ -1,4 +1,4 @@
-import { Data, Effect, Schema } from "effect";
+import { Data, Effect, Option, Schema } from "effect";
 
 import { CatalogResponseSchema, ProtocolErrorSchema } from "@earendil-works/inkling-protocol";
 
@@ -27,6 +27,11 @@ export class ToolInputError extends Data.TaggedError("ToolInputError")<{
   readonly message: string;
 }> {}
 
+export interface BinaryApiResponse {
+  readonly bytes: Uint8Array;
+  readonly contentType: string;
+}
+
 export interface InklingApi {
   /** Public origin of the workspace, used for links shown to the user. */
   readonly origin: string;
@@ -36,6 +41,10 @@ export interface InklingApi {
     schema: Schema.Schema<A, I>,
     body?: unknown,
   ) => Effect.Effect<A, InklingApiError>;
+  readonly requestBinary: (
+    path: string,
+    options?: { readonly maxBytes?: number | undefined },
+  ) => Effect.Effect<BinaryApiResponse, InklingApiError>;
 }
 
 export function makeInklingApi(
@@ -106,6 +115,84 @@ export function makeInklingApi(
               }),
           ),
         );
+      }),
+    requestBinary: (path, options) =>
+      Effect.gen(function* () {
+        const response = yield* Effect.tryPromise({
+          catch: () =>
+            new InklingApiError({
+              code: "dispatch_failed",
+              message: "The Inkling request could not be routed.",
+              status: 503,
+            }),
+          try: () =>
+            dispatch(
+              new Request(new URL(path, origin), {
+                headers: { Authorization: `Bearer ${bearerToken}` },
+                method: "GET",
+              }),
+            ),
+        });
+        if (!response.ok) {
+          const payload = yield* Effect.tryPromise({
+            catch: () => undefined,
+            try: () => response.json() as Promise<unknown>,
+          }).pipe(Effect.orElseSucceed(() => undefined));
+          const decoded =
+            payload === undefined
+              ? undefined
+              : yield* Schema.decodeUnknown(ProtocolErrorSchema)(payload).pipe(
+                  Effect.option,
+                  Effect.map(Option.getOrUndefined),
+                );
+          return yield* Effect.fail(
+            new InklingApiError({
+              code: decoded?.code ?? "request_failed",
+              currentRevision: decoded?.currentRevision,
+              message: decoded?.message ?? `Inkling rejected the request (${response.status}).`,
+              status: response.status,
+            }),
+          );
+        }
+        const declaredLength = Number(response.headers.get("content-length") ?? "0");
+        if (
+          options?.maxBytes !== undefined &&
+          Number.isFinite(declaredLength) &&
+          declaredLength > options.maxBytes
+        ) {
+          return yield* Effect.fail(
+            new InklingApiError({
+              code: "attachment_too_large",
+              message: `Attachment exceeds the ${options.maxBytes}-byte inline limit.`,
+              status: 413,
+            }),
+          );
+        }
+        const buffer = yield* Effect.tryPromise({
+          catch: () =>
+            new InklingApiError({
+              code: "invalid_response",
+              message: `Inkling returned an unreadable response (${response.status}).`,
+              status: response.status,
+            }),
+          try: () => response.arrayBuffer(),
+        });
+        const bytes = new Uint8Array(buffer);
+        if (options?.maxBytes !== undefined && bytes.byteLength > options.maxBytes) {
+          return yield* Effect.fail(
+            new InklingApiError({
+              code: "attachment_too_large",
+              message: `Attachment exceeds the ${options.maxBytes}-byte inline limit.`,
+              status: 413,
+            }),
+          );
+        }
+        const contentType =
+          (response.headers.get("content-type") ?? "application/octet-stream")
+            .split(";")[0]
+            ?.trim()
+            .toLowerCase() ?? "application/octet-stream";
+        return { bytes, contentType };
       }),
   };
 }

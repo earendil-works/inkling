@@ -4,6 +4,7 @@ import test from "node:test";
 import { Effect } from "effect";
 
 import {
+  collectImages,
   collectReferences,
   makeMarkdownRenderer,
   outlineDocument,
@@ -454,4 +455,39 @@ How we work. Text and [ordinary links](https://example.com) stay out.
       },
     ],
   );
+});
+
+test("collectImages reports inline and reference images with document line numbers", async () => {
+  const markdown = [
+    "---",
+    "state: draft",
+    "---",
+    "# Diagrams",
+    "",
+    "![Architecture](/api/documents/doc_1/attachments/att_1)",
+    "",
+    "```markdown",
+    "![Not an image](/api/documents/doc_1/attachments/att_code)",
+    "```",
+    "",
+    "Inline `![Also not](/api/documents/doc_1/attachments/att_inline)` and ![Flow][flow-ref].",
+    "",
+    "[flow-ref]: /api/documents/doc_1/attachments/att_2",
+  ].join("\n");
+
+  const images = await Effect.runPromise(collectImages(markdown));
+  assert.deepEqual(images, [
+    {
+      alt: "Architecture",
+      endLine: 6,
+      src: "/api/documents/doc_1/attachments/att_1",
+      startLine: 6,
+    },
+    {
+      alt: "Flow",
+      endLine: 12,
+      src: "/api/documents/doc_1/attachments/att_2",
+      startLine: 12,
+    },
+  ]);
 });

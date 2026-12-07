@@ -472,3 +472,147 @@ test("a key rejected during a tool call becomes an HTTP 401", async () => {
   assert.equal(body.id, 1);
   assert.match(response.headers.get("www-authenticate") ?? "", /invalid_token/u);
 });
+
+test("read_document includes referenced Inkling image attachments as MCP image blocks", async () => {
+  const pngBytes = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 1, 2, 3, 4]);
+  const webpBytes = new Uint8Array([82, 73, 70, 70, 5, 6, 7, 8]);
+  const body = [
+    "---",
+    "state: draft",
+    "---",
+    "# Visuals",
+    "",
+    "![Architecture](/api/documents/doc_test/attachments/att_png)",
+    "![Duplicate](/api/documents/doc_test/attachments/att_png)",
+    "![External](https://cdn.example.net/external.png)",
+    `![Full URL](${origin}/api/documents/doc_test/attachments/att_webp)`,
+    "![Vector](/api/documents/doc_test/attachments/att_svg)",
+    "![Missing](/api/documents/doc_test/attachments/att_missing)",
+    "![Huge](/api/documents/doc_test/attachments/att_huge)",
+  ].join("\n");
+
+  const { dispatch, requests } = fakeWorkspace([
+    (request) =>
+      request.method === "GET" && request.path === "/api/documents/doc_test"
+        ? Response.json(document(body, 4))
+        : undefined,
+    (request) =>
+      request.method === "GET" && request.path === "/api/documents/doc_test/attachments/att_png"
+        ? new Response(pngBytes, { headers: { "Content-Type": "image/png" }, status: 200 })
+        : undefined,
+    (request) =>
+      request.method === "GET" && request.path === "/api/documents/doc_test/attachments/att_webp"
+        ? new Response(webpBytes, {
+            headers: { "Content-Type": "image/webp; charset=binary" },
+            status: 200,
+          })
+        : undefined,
+    (request) =>
+      request.method === "GET" && request.path === "/api/documents/doc_test/attachments/att_svg"
+        ? new Response("<svg/>", { headers: { "Content-Type": "image/svg+xml" }, status: 200 })
+        : undefined,
+    (request) =>
+      request.method === "GET" && request.path === "/api/documents/doc_test/attachments/att_huge"
+        ? new Response(new Uint8Array(1), {
+            headers: { "Content-Length": "4000000", "Content-Type": "image/png" },
+            status: 200,
+          })
+        : undefined,
+  ]);
+
+  const result = await callTool(dispatch, "read_document", { document: "doc_test" });
+  assert.equal(result.isError, undefined);
+  assert.equal(result.content.length, 5);
+  assert.equal(result.content[0].type, "text");
+  assert.match(result.content[0].text, /Images omitted:/u);
+  assert.match(result.content[0].text, /unsupported image media type image\/svg\+xml/u);
+  assert.match(result.content[0].text, /HTTP 404/u);
+  assert.match(result.content[0].text, /exceeds 3\.5 MB inline image limit/u);
+
+  assert.deepEqual(result.content[1], {
+    text: 'Image "Architecture" (/api/documents/doc_test/attachments/att_png):',
+    type: "text",
+  });
+  assert.deepEqual(result.content[2], {
+    data: Buffer.from(pngBytes).toString("base64"),
+    mimeType: "image/png",
+    type: "image",
+  });
+  assert.deepEqual(result.content[3], {
+    text: 'Image "Full URL" (/api/documents/doc_test/attachments/att_webp):',
+    type: "text",
+  });
+  assert.deepEqual(result.content[4], {
+    data: Buffer.from(webpBytes).toString("base64"),
+    mimeType: "image/webp",
+    type: "image",
+  });
+
+  // External URLs are never fetched, and duplicate attachment URLs are fetched once.
+  const attachmentPaths = requests
+    .filter((request) => request.path.includes("/attachments/"))
+    .map((request) => request.path);
+  assert.deepEqual(attachmentPaths, [
+    "/api/documents/doc_test/attachments/att_png",
+    "/api/documents/doc_test/attachments/att_webp",
+    "/api/documents/doc_test/attachments/att_svg",
+    "/api/documents/doc_test/attachments/att_missing",
+    "/api/documents/doc_test/attachments/att_huge",
+  ]);
+  assert.equal(result.structuredContent.images.length, 5);
+
+  // include_images: false skips attachment fetches entirely.
+  requests.length = 0;
+  const textOnly = await callTool(dispatch, "read_document", {
+    document: "doc_test",
+    include_images: false,
+  });
+  assert.equal(textOnly.content.length, 1);
+  assert.equal(textOnly.structuredContent.images, undefined);
+  assert.deepEqual(
+    requests.map((request) => request.path),
+    ["/api/documents/doc_test"],
+  );
+
+  // Line ranges only fetch images within the returned lines.
+  requests.length = 0;
+  const sliced = await callTool(dispatch, "read_document", {
+    document: "doc_test",
+    end_line: 6,
+    start_line: 4,
+  });
+  assert.equal(sliced.content.length, 3);
+  assert.equal(sliced.content[2].type, "image");
+  assert.equal(sliced.content[2].mimeType, "image/png");
+  assert.deepEqual(
+    requests.map((request) => request.path),
+    ["/api/documents/doc_test", "/api/documents/doc_test/attachments/att_png"],
+  );
+});
+
+test("a key rejected while fetching an image attachment becomes an HTTP 401", async () => {
+  const { dispatch } = fakeWorkspace([
+    (request) =>
+      request.method === "GET" && request.path === "/api/documents/doc_test"
+        ? Response.json(document("# Doc\n\n![Shot](/api/documents/doc_test/attachments/att_1)", 1))
+        : undefined,
+    (request) =>
+      request.path === "/api/documents/doc_test/attachments/att_1"
+        ? Response.json(
+            {
+              code: "unauthorized",
+              message: "The API key is invalid or revoked.",
+              retryable: false,
+            },
+            { status: 401 },
+          )
+        : undefined,
+  ]);
+  const { body, response } = await rpc(dispatch, "tools/call", {
+    arguments: { document: "doc_test" },
+    name: "read_document",
+  });
+  assert.equal(response.status, 401);
+  assert.equal(body.id, 1);
+  assert.match(response.headers.get("www-authenticate") ?? "", /invalid_token/u);
+});
