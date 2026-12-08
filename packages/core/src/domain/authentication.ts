@@ -157,6 +157,9 @@ export function authenticateSession(
   });
 }
 
+/** Concurrent sign-ins kept per person; the oldest are dropped beyond this. */
+export const maximumSessionsPerPerson = 20;
+
 export function createWorkspaceSession(
   state: AuthenticationState,
   identity: WorkspaceIdentity,
@@ -198,18 +201,48 @@ export function createWorkspaceSession(
               }
             : apiKey,
         ),
-        sessions: [
-          ...state.sessions.filter(
-            (session) =>
-              session.personId !== identity.personId &&
-              Date.parse(session.expiresAt) > Date.parse(now),
-          ),
-          record,
-        ],
+        sessions: retainedSessions(state.sessions, record, now),
       },
       token: `${id}.${secret}`,
     };
   });
+}
+
+/**
+ * Keeps every unexpired session so a person can stay signed in on several
+ * devices. The person's other sessions take the freshly verified identity, and
+ * only their most recent sessions are kept.
+ */
+function retainedSessions(
+  sessions: readonly SessionRecord[],
+  record: SessionRecord,
+  now: string,
+): readonly SessionRecord[] {
+  const unexpired = sessions.filter((session) => Date.parse(session.expiresAt) > Date.parse(now));
+  const own = unexpired
+    .filter((session) => session.personId === record.personId)
+    .toSorted((left, right) => Date.parse(right.createdAt) - Date.parse(left.createdAt))
+    .slice(0, maximumSessionsPerPerson - 1);
+  const kept = new Set(own.map((session) => session.id));
+  return [
+    ...unexpired.flatMap((session) => {
+      if (session.personId !== record.personId) {
+        return [session];
+      }
+      if (!kept.has(session.id)) {
+        return [];
+      }
+      return [
+        {
+          ...session,
+          displayName: record.displayName,
+          email: record.email,
+          role: record.role,
+        },
+      ];
+    }),
+    record,
+  ];
 }
 
 export function logoutSession(state: AuthenticationState, token: string): AuthenticationState {

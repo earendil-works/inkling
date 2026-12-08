@@ -650,8 +650,7 @@ test(
           ((await metadata.json()) as { resource: string }).resource,
           `${running.baseUrl}/mcp`,
         );
-        // Approval needs a live browser session. Each person keeps one session, and the
-        // protected-link sign-in above replaced the first one.
+        // Approval needs a live browser session.
         const oauthCookie = await loginWithGoogle(running.baseUrl);
         const oauthCsrf = cookieValue(oauthCookie, "inkling_csrf");
         assert.ok(oauthCsrf);

@@ -27,9 +27,11 @@ import {
   filterCatalog,
   IdGenerator,
   isDocumentTrashExpired,
+  logoutSession,
   markDeleted,
   markPublished,
   markRestored,
+  maximumSessionsPerPerson,
   normalizeDocumentMetadata,
   normalizeSearchText,
   parseCatalogSearchQuery,
@@ -242,6 +244,69 @@ test("workspace identity sessions retain their verified principal", async () => 
     ),
   );
   assert.equal(upgraded.updatedRecord?.tokenHash, "hashed:session-secret");
+});
+
+test("a person stays signed in on several devices", async () => {
+  const id = await Effect.runPromise(personId("writer@example.com"));
+  const hasher = fakeTokenHasher;
+  let counter = 0;
+  const ids = {
+    generate: (purpose: string) =>
+      Effect.sync(() => `${purpose}_${String(++counter).padStart(8, "0")}`),
+  };
+  const tokens = { generate: () => Effect.sync(() => `secret${counter}`) };
+  const login = (
+    state: ReturnType<typeof emptyAuthenticationState>,
+    role: "member" | "administrator",
+    at: string,
+  ) =>
+    Effect.runPromise(
+      createWorkspaceSession(
+        state,
+        { displayName: "Example Writer", email: "writer@example.com", personId: id, role },
+        at,
+      ).pipe(
+        Effect.provideService(IdGenerator, ids),
+        Effect.provideService(TokenHasher, hasher),
+        Effect.provideService(SecureToken, tokens),
+      ),
+    );
+  const authenticate = (state: ReturnType<typeof emptyAuthenticationState>, token: string) =>
+    Effect.runPromise(
+      Effect.either(
+        authenticateSession(state, token, now).pipe(Effect.provideService(TokenHasher, hasher)),
+      ),
+    );
+
+  const laptop = await login(emptyAuthenticationState(), "member", now);
+  const phone = await login(laptop.state, "administrator", now);
+  const laptopResult = await authenticate(phone.state, laptop.token);
+  const phoneResult = await authenticate(phone.state, phone.token);
+  assert.ok(Either.isRight(laptopResult) && Either.isRight(phoneResult));
+  // The newest sign-in refreshes the identity of the person's other sessions.
+  assert.equal(
+    Either.isRight(laptopResult) && laptopResult.right.principal.kind === "workspace"
+      ? laptopResult.right.principal.role
+      : undefined,
+    "administrator",
+  );
+
+  const loggedOut = logoutSession(phone.state, laptop.token);
+  assert.ok(Either.isLeft(await authenticate(loggedOut, laptop.token)));
+  assert.ok(Either.isRight(await authenticate(loggedOut, phone.token)));
+
+  const state = await Array.from({ length: maximumSessionsPerPerson }).reduce<
+    Promise<ReturnType<typeof emptyAuthenticationState>>
+  >(
+    (previous, _, index) =>
+      previous.then(async (current) => {
+        const at = new Date(Date.parse(now) + index + 1).toISOString();
+        return (await login(current, "member", at)).state;
+      }),
+    Promise.resolve(phone.state),
+  );
+  assert.equal(state.sessions.length, maximumSessionsPerPerson);
+  assert.ok(Either.isLeft(await authenticate(state, laptop.token)));
 });
 
 test("legacy credentials without a domain identity are rejected", async () => {

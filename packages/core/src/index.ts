@@ -111,6 +111,7 @@ export {
   createWorkspaceSession,
   emptyAuthenticationState,
   logoutSession,
+  maximumSessionsPerPerson,
   revokeApiKey,
   takeAuthorizationCode,
   verifyAuthorizationCode,
