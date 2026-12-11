@@ -164,11 +164,11 @@ importers:
         version: 13.6.32
     devDependencies:
       '@earendil-works/design-tokens':
-        specifier: 0.1.0
-        version: 0.1.0
+        specifier: 0.2.0
+        version: 0.2.0
       '@earendil-works/elanor-fonts':
-        specifier: 0.1.0
-        version: 0.1.0
+        specifier: 0.2.1
+        version: 0.2.1
       '@earendil-works/elanor-icons-react':
         specifier: 0.1.0
         version: 0.1.0(react@19.2.8)
@@ -176,8 +176,8 @@ importers:
         specifier: 0.1.0
         version: 0.1.0(react@19.2.8)
       '@earendil-works/elanor-react':
-        specifier: 0.1.1
-        version: 0.1.1(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
+        specifier: 0.2.0
+        version: 0.2.0(@earendil-works/design-tokens@0.2.0)(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
       '@types/react':
         specifier: 19.2.18
         version: 19.2.18
@@ -327,12 +327,11 @@ packages:
   '@antfu/install-pkg@1.1.0':
     resolution: {integrity: sha512-MGQsmw10ZyI+EJo45CdSER4zEb+p31LpDAFp2Z3gkSd1yqVZGi0Ebx++YTEMonJy4oChEMLsxZ64j8FH6sSqtQ==}
 
-  '@babel/runtime@7.29.14':
-    resolution: {integrity: sha512-Y5tqevQaUAZhhj82BpYMNC1ssvLQTVAfwKdm8iy8qwmhvC2/CpcAu8OC+QEtjM7pMk7knx83u1Qj8gzkicyelw==}
-    engines: {node: '>=6.9.0'}
+  '@babel/runtime@8.1.7':
+    resolution: {integrity: sha512-x2lJOXFMNXl0gCy5Z94LBiqmnU/k4TavXkM1Qg9J73q+2il/uX2QBANgTN1mN5RwoonWeS+RmwjO5FaTSe3Sfw==}
 
-  '@base-ui/react@1.8.0':
-    resolution: {integrity: sha512-P0/1sxo6SBVZOklKMIedvTWqw2s2IQzi9x5bIVsXu980cuSOD4NeuRSs+/L7LZQfDkZP/uRZyGPyfFl/B1oH+Q==}
+  '@base-ui/react@1.9.0':
+    resolution: {integrity: sha512-S8CSYosASBKtpL8SWUfS78rFElfLijiCgA7oHOK22jCJ95FULsYyKwBNFOgudt0RA+/7yNc7F81bOvQnRgbBiQ==}
     engines: {node: '>=14.0.0'}
     peerDependencies:
       '@date-fns/tz': ^1.2.0
@@ -348,8 +347,8 @@ packages:
       date-fns:
         optional: true
 
-  '@base-ui/utils@0.4.0':
-    resolution: {integrity: sha512-bO9fz25kKtPf+aZVyfQrC0PDmJdmVni31W2hCS5/Owb+inwdIL3XU26pCPRPlt4LSxZrBgLwubXQXQlKaFEZzw==}
+  '@base-ui/utils@0.5.0':
+    resolution: {integrity: sha512-dYGGcEttjkYiMoa5nHm8vLaJ2UcuTWxo3BFAwOYXeRg/q7UVVvA6cacEIXEs3FgBfK1CGtW1ptElqs7wsx+t9A==}
     peerDependencies:
       '@types/react': ^17 || ^18 || ^19
       react: ^17 || ^18 || ^19
@@ -504,11 +503,11 @@ packages:
     resolution: {integrity: sha512-IchNf6dN4tHoMFIn/7OE8LWZ19Y6q/67Bmf6vnGREv8RSbBVb9LPJxEcnwrcwX6ixSvaiGoomAUvu4YSxXrVgw==}
     engines: {node: '>=12'}
 
-  '@earendil-works/design-tokens@0.1.0':
-    resolution: {integrity: sha512-xY6+O52jX7VJGso8kEA+bLdV7N8nSooJ2vjtrYq71gi1Hkd3qHwz2g3UprmgpcKSHtZO6vOxzGWxbT1jAS7sVA==}
+  '@earendil-works/design-tokens@0.2.0':
+    resolution: {integrity: sha512-7mcKU090AGsGuvGwT8enelm0UPwMIcg37Mp9zVQJZ+KSMedcjnMOtng6mkb81EgBEruU+sPR82Yd+kyE2KRU0A==}
 
-  '@earendil-works/elanor-fonts@0.1.0':
-    resolution: {integrity: sha512-FumYoWIhXt8NHIwY8Ku0TecJox0aZ9rcGgu11sgOUhCPREgVkFS3C1Obo7FgT8IdqlFhzG87ryzx7bg5UPpVpQ==}
+  '@earendil-works/elanor-fonts@0.2.1':
+    resolution: {integrity: sha512-GC9T5Km00YzeRaJtKuAlBiMfZ2Dz9rpTjo71HeJyv7m/wFQzvyAatY941AH0HLvp5qKhlT5ybQWWHrj40WmlhA==}
 
   '@earendil-works/elanor-icons-react@0.1.0':
     resolution: {integrity: sha512-Ri6xEWAvuhbKWgKcjphhxOMGAISKAyCAttQx4qlxflSORnGc0nPCA8pD0LsmmSCpdi/GmSJwUibPkwC0xn9BrQ==}
@@ -520,11 +519,12 @@ packages:
     peerDependencies:
       react: ^18.0.0 || ^19.0.0
 
-  '@earendil-works/elanor-react@0.1.1':
-    resolution: {integrity: sha512-k8GvkdEPIE8VQLiU/rZ2OEElaGN4xjLGRznGBMwBM2kMjfzQ8lVEFGlcnw7oS1jPX1gbOBRm9d1tQVfk94dC/A==}
+  '@earendil-works/elanor-react@0.2.0':
+    resolution: {integrity: sha512-NLhtD53R/H3oFoxJjX8v+VQ88WAMLcMQFvXazvRVBucMeNtcHZDtYM4DmPnfEnhqH5MvChrOQn0GCNWYQHI66A==}
     peerDependencies:
-      react: ^19.0.0
-      react-dom: ^19.0.0
+      '@earendil-works/design-tokens': ^0.2.0
+      react: ^19.2.0
+      react-dom: ^19.2.0
 
   '@effect/cluster@0.60.2':
     resolution: {integrity: sha512-GEODN5kvFJ0L0XSkANcS8s6lfhjrrA8x/ezYUV/lXerqCHf5xo3ZTPUanGMHu5Byvikng0mZDcyNvke2sGjfSQ==}
@@ -2448,12 +2448,12 @@ snapshots:
       package-manager-detector: 1.8.0
       tinyexec: 1.3.0
 
-  '@babel/runtime@7.29.14': {}
+  '@babel/runtime@8.1.7': {}
 
-  '@base-ui/react@1.8.0(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)':
+  '@base-ui/react@1.9.0(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)':
     dependencies:
-      '@babel/runtime': 7.29.14
-      '@base-ui/utils': 0.4.0(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
+      '@babel/runtime': 8.1.7
+      '@base-ui/utils': 0.5.0(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
       '@floating-ui/react-dom': 2.1.9(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
       '@floating-ui/utils': 0.2.12
       react: 19.2.8
@@ -2462,9 +2462,9 @@ snapshots:
     optionalDependencies:
       '@types/react': 19.2.18
 
-  '@base-ui/utils@0.4.0(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)':
+  '@base-ui/utils@0.5.0(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)':
     dependencies:
-      '@babel/runtime': 7.29.14
+      '@babel/runtime': 8.1.7
       '@floating-ui/utils': 0.2.12
       react: 19.2.8
       react-dom: 19.2.8(react@19.2.8)
@@ -2757,9 +2757,9 @@ snapshots:
     dependencies:
       '@jridgewell/trace-mapping': 0.3.9
 
-  '@earendil-works/design-tokens@0.1.0': {}
+  '@earendil-works/design-tokens@0.2.0': {}
 
-  '@earendil-works/elanor-fonts@0.1.0': {}
+  '@earendil-works/elanor-fonts@0.2.1': {}
 
   '@earendil-works/elanor-icons-react@0.1.0(react@19.2.8)':
     dependencies:
@@ -2769,9 +2769,10 @@ snapshots:
     dependencies:
       react: 19.2.8
 
-  '@earendil-works/elanor-react@0.1.1(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)':
+  '@earendil-works/elanor-react@0.2.0(@earendil-works/design-tokens@0.2.0)(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)':
     dependencies:
-      '@base-ui/react': 1.8.0(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
+      '@base-ui/react': 1.9.0(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
+      '@earendil-works/design-tokens': 0.2.0
       '@earendil-works/elanor-icons-react': 0.1.0(react@19.2.8)
       react: 19.2.8
       react-dom: 19.2.8(react@19.2.8)
