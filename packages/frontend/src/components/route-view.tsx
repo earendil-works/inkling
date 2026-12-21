@@ -164,7 +164,10 @@ function FailureScreen({
   readonly refresh: () => void;
 }): React.JSX.Element {
   const url = useCurrentUrl();
-  const signIn = error.code === "sign_in_required";
+  // A 401 means the stored session or key is no longer accepted (usually an
+  // expired session), so signing in again is the way forward, not retrying.
+  const expired = error.status === 401;
+  const signIn = expired || error.code === "sign_in_required";
   const denied = signIn || error.code === "forbidden";
   return (
     <Layout.Main className={styles["fatal"]} id="app" tabIndex={-1}>
@@ -173,9 +176,15 @@ function FailureScreen({
           <EmptyState.Body>
             <EmptyState.Copy>
               <EmptyState.Title level={1}>
-                {denied ? "You don’t have access." : "Inkling could not open."}
+                {expired
+                  ? "Your session has ended."
+                  : denied
+                    ? "You don’t have access."
+                    : "Inkling could not open."}
               </EmptyState.Title>
-              <EmptyState.Description>{error.message}</EmptyState.Description>
+              <EmptyState.Description>
+                {expired ? "Sign in again to continue." : error.message}
+              </EmptyState.Description>
             </EmptyState.Copy>
             {denied && !signIn ? null : (
               <EmptyState.Actions>
